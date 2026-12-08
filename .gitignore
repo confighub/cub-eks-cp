@@ -1,0 +1,6 @@
+/bin/
+# Anchored to the module root so these ignore a stray `go build` binary here but
+# NOT the cmd/cub-eks-cp/ source directory (an unanchored pattern matches it).
+/cub-eks-cp
+/cub-eks-cp-*
+.DS_Store
