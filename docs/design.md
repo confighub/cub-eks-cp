@@ -93,8 +93,8 @@ compute. It is the inverse, and for a config-as-data system it is worse:
 
 Every signal (the diff, the revision, the successful release) reads as success. This drives three
 parts of the tool: the **change-impact classifier** behind `plan` (§5.2), which every write command
-also runs on its own edit; the server-side **`vet-disruption` check** that `attributes install`
-sets up (§7.2); and **blue/green node group replacement** (§6.4), which turns an impossible in-place
+also runs on its own edit; the server-side **`vet-disruption` check**, which grades the same
+changes the same way (§7.2); and **blue/green node group replacement** (§6.4), which turns an impossible in-place
 edit into a legal create.
 
 The principle everything downstream depends on: **for a Crossplane managed resource, ForceNew fields
@@ -166,7 +166,9 @@ them to the management cluster. Flux is a later variant (§9). Configuring Argo 
   the desired manifest, which is exactly the resolved-reference case
   ([argo-cd#25110](https://github.com/argoproj/argo-cd/issues/25110)). Configure the manager anyway,
   and add `jsonPointers` for the resolved fields. Whether the write-back shows as drift at all may
-  depend on server-side diff being enabled; check on a real cluster.
+  depend on server-side diff being enabled; check on a real cluster. ConfigHub's `cub k8s refresh`, as of
+  v0.11.34, drops what the reference resolver and the provider write, so neither resolved references
+  nor late-initialized fields read as drift there.
 
 ### 4.4 Provider and API version
 
@@ -423,21 +425,27 @@ client-side Go).
 Structural correctness, such as unknown fields, is `vet-schemas`'s job: the public CRD catalog it
 reads covers the `eks`, `ec2` and `iam` upbound groups.
 
-### 7.2 `attributes install`: the classifier, enforced server-side
+### 7.2 The classifier, enforced server-side
 
-`attributes install` registers the classifier's table (§5.2) as four ConfigHub Attributes, one per
-grade that carries a score: `disruption-critical`, `disruption-high`, `disruption-medium` and
-`disruption-low`. A `vet-disruption` Trigger then grades every change against the Unit's last
-released revision:
+ConfigHub declares the classifier's grades (§5.2) for the provider's `eks`, `ec2` and `iam` types as
+built-in resource-type specs, as of v0.11.34: four attributes, one per grade that carries a score,
+`disruption-critical`, `disruption-high`, `disruption-medium` and `disruption-low`. It declares them
+for every version, in the shape of each (the list-shaped `v1beta1` included), in both the
+cluster-scoped and the namespaced groups, and on each reference's `*Ref`, `*Refs` and `*Selector`
+as well as on the field they set. So a `vet-disruption` Trigger grades every change against the
+Unit's last released revision with nothing to register first:
 
 ```bash
 cub trigger create --space <space> --warn eks-disruption Mutation Kubernetes/YAML \
   -- vet-disruption --score-threshold=High
 ```
 
-The table `plan` grades against is the table registered, so the client-side report and the
-server-side check cannot disagree. Three settings are independent, so one registration serves every
-environment:
+A test holds the classifier's table to ConfigHub's declarations, rule for rule in both directions,
+so the client-side report and the server-side check cannot disagree; a ConfigHub release that
+changed a declaration would fail it when the SDK is updated. The `metadata.name` rules are the
+classifier's alone: renaming a managed resource makes a new one, which `vet-disruption` sees as one
+resource removed and another added. Three settings are independent, so one Trigger definition serves
+every environment:
 
 | Environment | `--score-threshold` | `--warn` | Effect |
 | --- | --- | --- | --- |
@@ -447,10 +455,6 @@ environment:
 
 Give the Trigger a description that names the way out: "this change replaces the node group; use
 `cub eks-cp replace-nodegroup`."
-
-Paths are registered in their canonical object-shaped form. A fleet still carrying list-shaped
-`v1beta1` resources needs the indexed variants registered too: `plan` normalizes indices away, but a
-registered path is a literal lookup.
 
 ## 8. Safety model
 
@@ -484,7 +488,7 @@ infrastructure, roughly in order of severity:
 
 Built: `snapshot`, `list`, `get`, `versions`, `plan`, `findings`, `create cluster|nodegroup|addon`,
 `scale nodegroup`, `upgrade cluster|nodegroup`, `replace-nodegroup`, `fleet-edit`,
-`guardrails install|status`, `attributes install`.
+`guardrails install|status`.
 
 Next:
 
@@ -497,9 +501,10 @@ Next:
   component's clusters by `Environment` and `Region`.
 - **Reference integrity across every kind**: extend `dangling-ref` from cluster references to every
   `*Ref` without a matching Unit and every `*Selector` that matches nothing.
-- **Reference Links**: register the EKS reference graph (NodeGroup → Cluster, Cluster → Role,
-  Addon → Cluster, AccessPolicyAssociation → AccessEntry, Subnet → VPC, …) so ConfigHub links the
-  Units by their `*Ref` fields.
+- **Reference Links**: ConfigHub knows the `*Ref` and `*Refs` fields as references to the types they
+  name, as of v0.11.34. Create the Links between the Units the tool generates (NodeGroup → Cluster,
+  Cluster → Role, Addon → Cluster, AccessPolicyAssociation → AccessEntry, Subnet → VPC, …), so that
+  each reference is checked against the Unit it names.
 - **Destroy gate**: set a ConfigHub destroy gate alongside `deletionPolicy` on every prod cluster the
   tool generates.
 - **Profiles**: reusable edits (`cluster-private`, `automode-default`, `addons-baseline`,

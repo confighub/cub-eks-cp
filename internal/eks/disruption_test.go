@@ -65,11 +65,11 @@ func TestClassifyPath_LongestPrefixWins(t *testing.T) {
 // A rule must not match a sibling field that merely shares a string prefix.
 func TestClassifyPath_NoSiblingPrefixBleed(t *testing.T) {
 	const rt = "eks.aws.upbound.io/v1beta2/Cluster"
-	// "versionRef" IS the version field by reference, so it should match...
-	if got := ClassifyPath(rt, "spec.forProvider.versionRef.name"); got.Disruption != DisruptionLow {
-		t.Errorf("versionRef = %q, want the version rule to apply", got.Disruption)
+	// version is not a reference, so a field named versionRef would not set it.
+	if got := ClassifyPath(rt, "spec.forProvider.versionRef.name"); got.Disruption != DisruptionNone {
+		t.Errorf("versionRef = %q, want none", got.Disruption)
 	}
-	// ...but an unrelated field starting with the same letters must not.
+	// Nor does an unrelated field starting with the same letters.
 	if got := ClassifyPath(rt, "spec.forProvider.versioningNonsense"); got.Disruption != DisruptionNone {
 		t.Errorf("versioningNonsense = %q, want none", got.Disruption)
 	}

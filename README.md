@@ -67,7 +67,6 @@ cub eks-cp preflight
 | `replace-nodegroup` | write | Blue/green replacement for immutable-field changes |
 | `fleet-edit` | write | One field change across every EKS resource matching a selector |
 | `guardrails install` / `status` | write | Validating-Trigger pack; show gates and warnings |
-| `attributes install` | write | Register the disruption tables for `vet-disruption` |
 
 Not yet built: `status` (intent vs reality, from managed-resource conditions),
 `consistency` (cross-region drift), and `import` (adopting existing clusters).
@@ -221,17 +220,17 @@ so failures attach a ValidationWarning); promote one to blocking with `cub trigg
 update <slug> --space common --unwarn`. Gate-versus-warning lives on the
 Trigger, not the rule, so the same pack can advise in dev and block in prod.
 
-To have ConfigHub enforce `plan`'s grading on every change as well, register the
-disruption table and attach a `vet-disruption` Trigger:
+To have ConfigHub enforce `plan`'s grading on every change as well, attach a
+`vet-disruption` Trigger. ConfigHub v0.11.34 and later declare the same grades
+for the provider's types, so there is nothing to register first:
 
 ```bash
-cub-eks-cp attributes install --commit             # into the guardrails policy Space
 cub trigger create --space <space> --warn eks-disruption Mutation Kubernetes/YAML \
   -- vet-disruption --score-threshold=High
 ```
 
-The table `plan` grades against is the one registered, so the client-side report
-and the server-side check cannot disagree. `--score-threshold` picks which
+A test holds `plan`'s table to ConfigHub's declarations, so the client-side
+report and the server-side check cannot disagree. `--score-threshold` picks which
 severities fail; `--warn` decides whether a failure warns or blocks.
 
 ## Creating a cluster
