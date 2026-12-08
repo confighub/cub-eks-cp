@@ -75,17 +75,3 @@ func PutUnitData(ctx context.Context, c *cubapi.Client, spaceID, unitID goclient
 	}
 	return res.JSON200.Unit, nil
 }
-
-// CreateAttribute registers an Attribute in the given Space. Attributes carry path registrations
-// (which paths belong to which attribute name, per resource type), so they are the mechanism by
-// which a client-side table becomes something server-side functions can consult.
-func CreateAttribute(ctx context.Context, c *cubapi.Client, a goclientnew.Attribute) (*goclientnew.Attribute, error) {
-	res, err := c.API.CreateAttributeWithResponse(ctx, a.SpaceID, &goclientnew.CreateAttributeParams{}, a)
-	if cubapi.IsAPIError(err, res) {
-		return nil, cubapi.InterpretErrorGeneric(err, res)
-	}
-	if res.JSON200 == nil {
-		return nil, fmt.Errorf("unexpected response from create attribute API")
-	}
-	return res.JSON200, nil
-}

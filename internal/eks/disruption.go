@@ -110,6 +110,12 @@ type disruptionRule struct {
 //
 // Derived from ForceNew markers in hashicorp/terraform-provider-aws, which is
 // what upjet's diff — and therefore assertNoForceNew — actually consults.
+//
+// ConfigHub declares the same tiers for these types as built-ins, which is what
+// its vet-disruption function grades against. TestDisruptionTableMatchesBuiltins
+// holds the two together, rule for rule, so plan and the server-side check
+// cannot disagree. The metadata.name rules are this tool's alone: a rename is a
+// new managed resource, which vet-disruption sees as one deleted and one added.
 var disruptionTable = map[string][]disruptionRule{
 	"eks.aws.upbound.io/Cluster": {
 		{"metadata.name", DisruptionReplaceCluster, "the cluster name is its identity in AWS"},
@@ -135,7 +141,7 @@ var disruptionTable = map[string][]disruptionRule{
 		{"spec.forProvider.diskSize", DisruptionReplace, "diskSize is immutable (use a launch template to change it in place)"},
 		{"spec.forProvider.clusterName", DisruptionReplace, "a node group cannot move between clusters"},
 		{"spec.forProvider.nodeRoleArn", DisruptionReplace, "the node IAM role is immutable"},
-		{"spec.forProvider.subnetId", DisruptionReplace, "node group subnets are immutable"},
+		{"spec.forProvider.subnetIds", DisruptionReplace, "node group subnets are immutable"},
 		{"spec.forProvider.remoteAccess", DisruptionReplace, "remoteAccess is immutable"},
 		{"spec.forProvider.launchTemplate.id", DisruptionReplace, "switching launch template is immutable (bump launchTemplate.version instead)"},
 		{"spec.forProvider.launchTemplate.name", DisruptionReplace, "switching launch template is immutable (bump launchTemplate.version instead)"},
@@ -155,7 +161,10 @@ var disruptionTable = map[string][]disruptionRule{
 	},
 	"eks.aws.upbound.io/FargateProfile": {
 		{"metadata.name", DisruptionReplace, "Fargate profiles are immutable once created"},
-		{"spec.forProvider", DisruptionReplace, "Fargate profiles are immutable once created"},
+		{"spec.forProvider.clusterName", DisruptionReplace, "Fargate profiles are immutable once created"},
+		{"spec.forProvider.podExecutionRoleArn", DisruptionReplace, "Fargate profiles are immutable once created"},
+		{"spec.forProvider.selector", DisruptionReplace, "Fargate profiles are immutable once created"},
+		{"spec.forProvider.subnetIds", DisruptionReplace, "Fargate profiles are immutable once created"},
 	},
 	"eks.aws.upbound.io/PodIdentityAssociation": {
 		{"spec.forProvider.clusterName", DisruptionReplace, "immutable"},
@@ -197,11 +206,10 @@ var disruptionTable = map[string][]disruptionRule{
 	},
 	"iam.aws.upbound.io/Role": {
 		{"metadata.name", DisruptionReplace, "the role name is its identity in AWS"},
-		{"spec.forProvider.namePrefix", DisruptionReplace, "immutable"},
 	},
 	"iam.aws.upbound.io/RolePolicyAttachment": {
 		{"spec.forProvider.policyArn", DisruptionReplace, "an attachment is recreated to point at a different policy"},
-		{"spec.forProvider.roleArn", DisruptionReplace, "an attachment is recreated to point at a different role"},
+		{"spec.forProvider.role", DisruptionReplace, "an attachment is recreated to point at a different role"},
 	},
 }
 
@@ -224,7 +232,7 @@ func ClassifyPath(resourceType, path string) Classification {
 	// launchTemplate.id (replace) rather than either shadowing the other.
 	bestLen := -1
 	for _, r := range disruptionTable[key] {
-		if !pathMatches(norm, r.path) {
+		if !pathMatches(key, norm, r.path) {
 			continue
 		}
 		if len(r.path) > bestLen {
@@ -240,7 +248,7 @@ func ClassifyPath(resourceType, path string) Classification {
 // pathMatches reports whether a changed path falls under a rule prefix. A rule
 // matches the exact path or anything beneath it, but never a sibling with a
 // shared string prefix ("versionRef" must not match "version").
-func pathMatches(path, rule string) bool {
+func pathMatches(key, path, rule string) bool {
 	if path == rule {
 		return true
 	}
@@ -248,18 +256,53 @@ func pathMatches(path, rule string) bool {
 	if strings.HasPrefix(path, rule+".") {
 		return true
 	}
-	// A reference field is the same logical field: nodeRoleArnRef.name changes
-	// nodeRoleArn, and subnetIdRefs/subnetIdSelector change subnetId.
-	for _, suffix := range []string{"Ref", "Refs", "Selector"} {
-		if strings.HasPrefix(path, rule+suffix) {
+	// A reference is the same logical field: nodeRoleArnRef.name changes
+	// nodeRoleArn, and subnetIdRefs or subnetIdSelector change subnetIds.
+	for _, companion := range referenceCompanions(key, rule) {
+		if path == companion || strings.HasPrefix(path, companion+".") {
 			return true
 		}
 	}
-	// Plural/singular: the rule says subnetId, the field is subnetIds.
-	if strings.HasPrefix(path, rule+"s.") || path == rule+"s" {
-		return true
-	}
 	return false
+}
+
+// referenceFields are, by type, the paths in disruptionTable that the provider
+// can fill in from a reference to another managed resource, as the provider's
+// CRDs declare them. Each has companions named by upjet's convention, and only
+// these do: a field is a reference on one type and not on another, as a node
+// group's version is set from its cluster's, and a cluster's version and a node
+// group's launchTemplate.version are not.
+var referenceFields = map[string]map[string]bool{
+	"eks.aws.upbound.io/Cluster": {"spec.forProvider.roleArn": true},
+	"eks.aws.upbound.io/NodeGroup": {
+		"spec.forProvider.clusterName": true, "spec.forProvider.nodeRoleArn": true,
+		"spec.forProvider.subnetIds": true, "spec.forProvider.version": true,
+	},
+	"eks.aws.upbound.io/Addon": {"spec.forProvider.clusterName": true},
+	"eks.aws.upbound.io/FargateProfile": {
+		"spec.forProvider.clusterName": true, "spec.forProvider.podExecutionRoleArn": true, "spec.forProvider.subnetIds": true,
+	},
+	"eks.aws.upbound.io/PodIdentityAssociation": {"spec.forProvider.clusterName": true},
+	"ec2.aws.upbound.io/Subnet":                 {"spec.forProvider.vpcId": true},
+	"ec2.aws.upbound.io/NATGateway":             {"spec.forProvider.subnetId": true, "spec.forProvider.allocationId": true},
+	"ec2.aws.upbound.io/InternetGateway":        {"spec.forProvider.vpcId": true},
+	"ec2.aws.upbound.io/RouteTable":             {"spec.forProvider.vpcId": true},
+	"ec2.aws.upbound.io/Route":                  {"spec.forProvider.routeTableId": true},
+	"ec2.aws.upbound.io/RouteTableAssociation":  {"spec.forProvider.subnetId": true, "spec.forProvider.routeTableId": true},
+	"iam.aws.upbound.io/RolePolicyAttachment":   {"spec.forProvider.policyArn": true, "spec.forProvider.role": true},
+}
+
+// referenceCompanions returns the fields that set a reference field's value: a
+// singular foo is set by fooRef or fooSelector, a list foos by fooRefs or
+// fooSelector. It returns none for a field that is not a reference.
+func referenceCompanions(key, rule string) []string {
+	if !referenceFields[key][rule] {
+		return nil
+	}
+	if singular, plural := strings.CutSuffix(rule, "s"); plural {
+		return []string{singular + "Refs", singular + "Selector"}
+	}
+	return []string{rule + "Ref", rule + "Selector"}
 }
 
 // disruptionKey reduces "group/version/Kind" to "group/Kind", so rules apply
@@ -437,51 +480,4 @@ func join(prefix, key string) string {
 		return key
 	}
 	return prefix + "." + key
-}
-
-// DisruptionPaths returns, for one disruption tier, the resource types and config paths registered
-// at that severity. It is the same table `plan` grades against, exposed so the paths can be
-// registered as ConfigHub Attributes and enforced server-side by vet-disruption — the client-side
-// classifier and the server-side gate then cannot disagree, because there is one table.
-//
-// Paths are returned in their canonical (object-shaped) form. Rule matching normalizes list indices
-// away, so a v1beta1 Unit still matches, but a registered path is a literal lookup — see the note in
-// docs/design.md about registering both shapes if a fleet is mid-migration.
-func DisruptionPaths(level Disruption) map[string][]string {
-	out := map[string][]string{}
-	for key, rules := range disruptionTable {
-		var paths []string
-		for _, r := range rules {
-			if r.level == level {
-				paths = append(paths, r.path)
-			}
-		}
-		if len(paths) == 0 {
-			continue
-		}
-		sort.Strings(paths)
-		out[key] = paths
-	}
-	return out
-}
-
-// DisruptionTiers lists the graded tiers, worst first.
-func DisruptionTiers() []Disruption {
-	return []Disruption{DisruptionReplaceCluster, DisruptionReplace, DisruptionRolling, DisruptionLow}
-}
-
-// AttributeName is the ConfigHub Attribute a tier's paths register under. It must match the
-// suffixes vet-disruption looks for: <prefix>-critical / -high / -medium / -low.
-func (d Disruption) AttributeName(prefix string) string {
-	switch d {
-	case DisruptionReplaceCluster:
-		return prefix + "-critical"
-	case DisruptionReplace:
-		return prefix + "-high"
-	case DisruptionRolling:
-		return prefix + "-medium"
-	case DisruptionLow:
-		return prefix + "-low"
-	}
-	return ""
 }

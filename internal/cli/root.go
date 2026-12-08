@@ -60,7 +60,7 @@ caught at the source of record instead of in a controller log.
 
 Read commands ('snapshot', 'list', 'get', 'versions', 'plan', 'findings') default
 to JSON. Write commands ('create', 'scale', 'upgrade', 'replace-nodegroup',
-'fleet-edit', 'guardrails', 'attributes') are dry-run unless given --commit, and
+'fleet-edit', 'guardrails') are dry-run unless given --commit, and
 create and edit Units without publishing them.
 
 ConfigHub I/O uses your existing cub session — run 'cub auth login' first if you
@@ -83,7 +83,6 @@ are not signed in.`,
 		// Fleet ops + enforcement
 		newFleetEditCmd(),
 		newGuardrailsCmd(),
-		newAttributesCmd(),
 		// Diagnostics
 		newPreflightCmd(),
 		newVersionCmd(),
