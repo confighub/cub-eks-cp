@@ -183,9 +183,13 @@ analysis.
 
 ### 4.5 No eksctl imperative surface
 
-No drain, no kubeconfig writing (use the `ClusterAuth` connection Secret), no `aws-auth` ConfigMap
-(access entries only), no CloudFormation stacks, no owned/unowned distinction. Each absence is a
-simplification the substrate earns.
+No drain, no kubeconfig writing, no `aws-auth` ConfigMap (access entries only), no CloudFormation
+stacks, no owned/unowned distinction. Each absence is a simplification the substrate earns.
+
+Making a new cluster a Target for application Spaces is not this tool's either: `cub cluster attach
+<name> --provider eks` reads its credentials through `aws eks update-kubeconfig`, adds the caller's
+access entry with `--grant-access`, installs Argo CD, and creates the cluster's Space and OCI Target.
+`create cluster` prints that command as the step after the cluster is `ACTIVE`.
 
 ### 4.6 References and selectors everywhere, literal identifiers nowhere
 
@@ -517,11 +521,6 @@ Next:
 
 Deferred, each for a reason:
 
-- **`register-target`**, making a new EKS cluster a Target for application Spaces. It depends on the
-  delivery mechanism. Argo CD is hub-and-spoke: the hub registers the new cluster as a destination,
-  so registration is roughly a cluster Secret plus a ConfigHub Target. Flux has no hub and must be
-  deployed into the new cluster, which makes registration a bootstrap problem, ordered after the
-  cluster is `ACTIVE` and a kubeconfig exists. That needs its own design.
 - **Namespaced `.m.upbound.io` resources** for generation. The classifier already handles them.
 - **Backlog findings**: cost posture (instance families, NAT per zone versus one), IRSA to Pod
   Identity migration, subnet tagging for load balancer placement, Hybrid Nodes and Outposts.
