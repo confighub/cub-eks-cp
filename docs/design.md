@@ -330,6 +330,10 @@ and in classic mode node groups and addons. That is 34 Units for a three-zone Au
 
 - **Generation is deterministic and the zones are pinned.** A test asserts byte-identical output
   across runs.
+- **Every resource's name begins with the cluster's**, node groups and addons included: the
+  provider's resources are cluster-scoped, so the clusters one management cluster manages share
+  one namespace of names. The Space is a base, which clusters are variants of
+  ([Clusters as variants of a base](bases-and-variants.md)).
 - **Safe defaults on the control plane:** `bootstrapSelfManagedAddons: false`, the complete Auto
   Mode setting trio, `upgradePolicy.supportType: EXTENDED` to pair with the pinned version,
   `deletionProtection: true`, logging of `api`, `audit` and `authenticator`, and private endpoint
@@ -491,10 +495,14 @@ infrastructure, roughly in order of severity:
 ## 9. Roadmap
 
 Built: `snapshot`, `list`, `get`, `versions`, `plan`, `findings`, `create cluster|nodegroup|addon`,
-`scale nodegroup`, `upgrade cluster|nodegroup`, `replace-nodegroup`, `fleet-edit`,
+`set-cluster`, `scale nodegroup`, `upgrade cluster|nodegroup`, `replace-nodegroup`, `fleet-edit`,
 `guardrails install|status`.
 
 Next:
+
+- **Clusters as variants of a base**: the rest of [the design](bases-and-variants.md), which
+  `set-cluster` starts: write commands that choose base or variant, upgrade ordering that holds
+  across a promotion, `plan` grading promotions, and `delete cluster`.
 
 - **`status <cluster> [--live]`**: intent versus reality, from the managed resources' conditions and
   `status.atProvider`, read back through ConfigHub's live state. It brings the `replace-refused`

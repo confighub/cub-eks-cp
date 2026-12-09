@@ -77,6 +77,7 @@ are not signed in.`,
 		newFindingsCmd(),
 		// Write (config-as-data generation; dry-run unless --commit)
 		newCreateCmd(),
+		newSetClusterCmd(),
 		newScaleCmd(),
 		newUpgradeCmd(),
 		newReplaceNodeGroupCmd(),

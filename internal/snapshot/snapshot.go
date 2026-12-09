@@ -129,3 +129,19 @@ func Load(ctx context.Context, c *cubapi.Client, where string) (*Snapshot, error
 		Filter:    snap.Filter,
 	}, nil
 }
+
+// Cluster returns the named cluster: one deployed, or else a base, which deploys nowhere and so
+// is left out of Clusters, but is where a change to every cluster made from it is made.
+func (s *Snapshot) Cluster(name string) (*eks.ClusterSet, bool) {
+	if cs, ok := s.Clusters[name]; ok && cs.Control != nil {
+		return cs, true
+	}
+	var canonical []eks.FleetResource
+	for _, r := range s.Resources {
+		if r.Origin.Canonical {
+			canonical = append(canonical, r)
+		}
+	}
+	cs, ok := eks.BuildFleet(canonical)[name]
+	return cs, ok && cs.Control != nil
+}

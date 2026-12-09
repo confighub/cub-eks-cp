@@ -179,11 +179,13 @@ Dry-run by default; pass --commit --change-desc "..." to write.`,
 			if err != nil {
 				return err
 			}
+			// The Space is a base: each cluster is a variant of it, named by set-cluster.
 			sp, err := cubapi.EnsureSpace(cmd.Context(), client, goclientnew.Space{
 				Slug: space,
 				Labels: map[string]string{
 					"Cluster":     name,
 					"Region":      region,
+					"Variant":     "base",
 					"Provider":    "aws",
 					"Environment": environment,
 					"app":         unitManagedByLabel,
@@ -304,7 +306,12 @@ func printCreateResult(cmd *cobra.Command, plan createPlan) {
 			len(plan.Placeholders), eks.Placeholder, strings.Join(plan.Placeholders, ", ")))
 	}
 	fprintln(out, fmt.Sprintf("Inspect with: %s get %s", InvocationName(), plan.Cluster))
-	fprintln(out, fmt.Sprintf("Roll out with: cub release publish %s", plan.Space))
+	fprintln(out, fmt.Sprintf("%s is a base. Deploy a cluster from it as a variant, released to the", plan.Space))
+	fprintln(out, "Crossplane management cluster's Target, and give the variant its cluster:")
+	fprintln(out, fmt.Sprintf("  cub variant create <cluster> %s --target <management-cluster>/target --prune \\", plan.Space))
+	fprintln(out, "    --space-pattern 'template:eks-{{.Labels.Variant}}'")
+	fprintln(out, fmt.Sprintf("  %s set-cluster eks-<cluster> --name <cluster> --region <region> --commit --change-desc \"…\"", InvocationName()))
+	fprintln(out, "  cub release publish eks-<cluster>")
 	fprintln(out, "Once the cluster is ACTIVE, make it a Target for application Spaces with:")
-	fprintln(out, fmt.Sprintf("  cub cluster attach %s --provider eks --aws-region %s --grant-access", plan.Cluster, plan.Region))
+	fprintln(out, "  cub cluster attach <cluster> --provider eks --aws-region <region> --grant-access")
 }

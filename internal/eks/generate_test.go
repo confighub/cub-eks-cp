@@ -586,3 +586,28 @@ func TestGenerateAddon_VersionOptional(t *testing.T) {
 		t.Errorf("versioned addon missing addonVersion:\n%s", u.YAML)
 	}
 }
+
+// The provider's resources are cluster-scoped, so two clusters on one management cluster must
+// not generate a node group or an addon of the same name.
+func TestNodeGroupAndAddonNamesCarryTheCluster(t *testing.T) {
+	cc := ClusterContext{Name: "demo", Region: "us-east-1", Version: "1.34", ProviderConfig: "default"}
+	ng := NodeGroupSpec{Name: "system", InstanceTypes: []string{"m6i.large"}, CapacityType: "ON_DEMAND",
+		MinSize: 1, MaxSize: 2, DesiredSize: 1, DiskSize: 20}
+	for _, name := range []string{"system", "demo-system"} {
+		ng.Name = name
+		u, err := GenerateNodeGroup(cc, ng)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u.Slug != "nodegroup-system" || !strings.Contains(u.YAML, "name: demo-system\n") {
+			t.Errorf("node group %q: slug %q, YAML:\n%s", name, u.Slug, u.YAML)
+		}
+	}
+	u, err := GenerateAddon(cc, AddonSpec{Name: "coredns"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Slug != "addon-coredns" || !strings.Contains(u.YAML, "name: demo-coredns\n") || !strings.Contains(u.YAML, "addonName: coredns\n") {
+		t.Errorf("addon: slug %q, YAML:\n%s", u.Slug, u.YAML)
+	}
+}
