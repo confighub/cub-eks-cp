@@ -242,24 +242,30 @@ func others(values []string, current string) []string {
 // setClusterExpression is the set-yq expression for what set-name-prefix does not rename: the
 // labels the generator gives resources and the selectors that match them, the Cluster and Name
 // tags, Auto Mode's node role ARN, and, when the region changes, every resource's region and
-// availability zone. Like set-name-prefix, it leaves a value that already has the new name alone,
-// so a second run changes nothing even when the new name begins with an old one. Names and
-// regions are validated, so they need no escaping in a regular expression.
+// availability zone. Like set-name-prefix, when the new name extends an old one, it leaves a value
+// that already has the new name alone, so a second run changes nothing. Otherwise a renamed value
+// no longer has the old name, and the guard would stop a shortening from renaming anything. Names
+// and regions are validated, so they need no escaping in a regular expression.
 func setClusterExpression(oldNames []string, name string, oldRegions []string, region, nodeRoleARN string) string {
 	q := strconv.Quote
 	var parts []string
 	for _, old := range oldNames {
+		tagGuard, arnGuard := "", ""
+		if strings.HasPrefix(name, old+"-") {
+			tagGuard = fmt.Sprintf(` | select(test(%s) | not)`, q("^"+name+"([-.]|$)"))
+			arnGuard = fmt.Sprintf(` | select(test(%s) | not)`, q(":role/"+name+"-"))
+		}
 		parts = append(parts,
 			fmt.Sprintf(`(select(.metadata.labels.cluster == %s) | .metadata.labels.cluster) = %s`, q(old), q(name)),
 			fmt.Sprintf(`(.. | select(tag == "!!map") | select(.matchLabels.cluster == %s) | .matchLabels.cluster) = %s`, q(old), q(name)),
 			fmt.Sprintf(`(select(.spec.forProvider.tags.Cluster == %s) | .spec.forProvider.tags.Cluster) = %s`, q(old), q(name)),
-			fmt.Sprintf(`(select(.spec.forProvider.tags.Name != null) | .spec.forProvider.tags.Name | select(test(%s) | not)) |= sub(%s; %s)`,
-				q("^"+name+"([-.]|$)"), q("^"+old+"([-.]|$)"), q(name+"${1}")),
+			fmt.Sprintf(`(select(.spec.forProvider.tags.Name != null) | .spec.forProvider.tags.Name%s) |= sub(%s; %s)`,
+				tagGuard, q("^"+old+"([-.]|$)"), q(name+"${1}")),
 		)
 		if nodeRoleARN == "" {
 			parts = append(parts, fmt.Sprintf(
-				`(select(.spec.forProvider.computeConfig.nodeRoleArn != null) | .spec.forProvider.computeConfig.nodeRoleArn | select(test(%s) | not)) |= sub(%s; %s)`,
-				q(":role/"+name+"-"), q(":role/"+old+"-"), q(":role/"+name+"-")))
+				`(select(.spec.forProvider.computeConfig.nodeRoleArn != null) | .spec.forProvider.computeConfig.nodeRoleArn%s) |= sub(%s; %s)`,
+				arnGuard, q(":role/"+old+"-"), q(":role/"+name+"-")))
 		}
 	}
 	if nodeRoleARN != "" {

@@ -18,8 +18,8 @@ func TestSetClusterExpression(t *testing.T) {
 		`.metadata.labels.cluster == "base"`,
 		`.matchLabels.cluster == "base"`,
 		`.spec.forProvider.tags.Cluster == "base"`,
-		`select(test("^prod-eu-1([-.]|$)") | not)) |= sub("^base([-.]|$)"; "prod-eu-1${1}")`,
-		`select(test(":role/prod-eu-1-") | not)) |= sub(":role/base-"; ":role/prod-eu-1-")`,
+		`.tags.Name) |= sub("^base([-.]|$)"; "prod-eu-1${1}")`,
+		`.nodeRoleArn) |= sub(":role/base-"; ":role/prod-eu-1-")`,
 	} {
 		if !strings.Contains(renamed, want) {
 			t.Errorf("rename expression lacks %s:\n%s", want, renamed)
@@ -27,6 +27,21 @@ func TestSetClusterExpression(t *testing.T) {
 	}
 	if strings.Contains(renamed, ".region") {
 		t.Errorf("a rename in the same region changes no region:\n%s", renamed)
+	}
+
+	// A new name that extends the old one: what already has the new name is left alone, so a second
+	// run does not rename base-prod-vpc to base-prod-prod-vpc.
+	extended := setClusterExpression([]string{"base"}, "base-prod", nil, "us-east-1", "")
+	for _, want := range []string{
+		`.tags.Name | select(test("^base-prod([-.]|$)") | not)) |= sub("^base([-.]|$)"; "base-prod${1}")`,
+		`.nodeRoleArn | select(test(":role/base-prod-") | not)) |= sub(":role/base-"; ":role/base-prod-")`,
+	} {
+		if !strings.Contains(extended, want) {
+			t.Errorf("extending expression lacks %s:\n%s", want, extended)
+		}
+	}
+	if strings.Contains(renamed, "select(test(") {
+		t.Errorf("a rename that does not extend the old name needs no guard, which would stop a shortening:\n%s", renamed)
 	}
 
 	moved := setClusterExpression(nil, "base", []string{"us-east-1"}, "eu-west-1", "")
