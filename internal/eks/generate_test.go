@@ -5,6 +5,7 @@ package eks
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -95,6 +96,29 @@ func TestGenerate_AutoModeEnvelope(t *testing.T) {
 
 // The one value that cannot be a reference must be a placeholder, so
 // vet-placeholders blocks apply rather than the cluster silently coming up wrong.
+// dnsSubdomain is what the API server requires of a managed resource's name: a
+// lowercase RFC 1123 subdomain of at most 253 characters.
+var dnsSubdomain = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`)
+
+func TestGenerate_NamesAreValidObjectNames(t *testing.T) {
+	classic := baseSpec()
+	classic.AutoMode = false
+	classic.NodeGroups = []NodeGroupSpec{{Name: "system", InstanceTypes: []string{"m6i.large"}, CapacityType: "ON_DEMAND", MinSize: 2, MaxSize: 6, DesiredSize: 2, DiskSize: 80}}
+	classic.Addons = []AddonSpec{{Name: "vpc-cni"}, {Name: "coredns"}, {Name: "kube-proxy"}}
+	for name, spec := range map[string]ClusterSpec{"auto": baseSpec(), "classic": classic} {
+		units, err := Generate(spec)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		for slug, doc := range parseUnits(t, units) {
+			n, _ := doc["metadata"].(map[string]any)["name"].(string)
+			if len(n) > 253 || !dnsSubdomain.MatchString(n) {
+				t.Errorf("%s: unit %s: metadata.name %q is not a lowercase RFC 1123 subdomain, which the API server refuses", name, slug, n)
+			}
+		}
+	}
+}
+
 func TestGenerate_AutoNodeRoleARNPlaceholder(t *testing.T) {
 	units, err := Generate(baseSpec())
 	if err != nil {
