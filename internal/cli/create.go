@@ -304,4 +304,7 @@ func printCreateResult(cmd *cobra.Command, plan createPlan) {
 			len(plan.Placeholders), eks.Placeholder, strings.Join(plan.Placeholders, ", ")))
 	}
 	fprintln(out, fmt.Sprintf("Inspect with: %s get %s", InvocationName(), plan.Cluster))
+	fprintln(out, fmt.Sprintf("Roll out with: cub release publish %s", plan.Space))
+	fprintln(out, "Once the cluster is ACTIVE, make it a Target for application Spaces with:")
+	fprintln(out, fmt.Sprintf("  cub cluster attach %s --provider eks --aws-region %s --grant-access", plan.Cluster, plan.Region))
 }

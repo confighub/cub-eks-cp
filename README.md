@@ -278,6 +278,26 @@ is legal but rarely intended, and Auto Mode already provides `vpc-cni`,
 
 Nothing is published. Rolling out is a separate `cub release publish <space>`.
 
+### Deploying to the new cluster
+
+The Space `create cluster` writes describes the cluster's AWS resources. Its
+Target is the Crossplane management cluster that applies them, not the new
+cluster. To deploy applications to the new cluster, attach it to ConfigHub once
+it is `ACTIVE`:
+
+```bash
+cub cluster attach prod-use1 --provider eks --aws-region us-east-1 --grant-access
+```
+
+`--provider eks` reads the cluster's credentials through `aws eks
+update-kubeconfig`, with the usual AWS profile and environment. The cluster
+grants its bootstrap admin access to the identity that created it, which here is
+the Crossplane provider's, so your own AWS identity is refused until it has an
+access entry. `--grant-access` adds one, with the `AmazonEKSClusterAdminPolicy`;
+without it, attach prints the commands that would. Attach then installs Argo CD,
+and creates the cluster's Space with its OCI Target, which application Spaces
+release to. `cub cluster detach` undoes it, and leaves the cluster running.
+
 ## Build
 
 ```bash
