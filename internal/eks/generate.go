@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/confighub/sdk/configkit/k8skit"
 	"sigs.k8s.io/yaml"
 )
 
@@ -287,7 +288,7 @@ func (g *generator) attachments(slugPrefix, roleName string, policies []string) 
 	for _, arn := range policies {
 		short := arn[strings.LastIndex(arn, "/")+1:]
 		g.add(slugPrefix+"-"+strings.ToLower(short), "iam", apiIAMv1beta1, "RolePolicyAttachment",
-			roleName+"-"+short, nil,
+			k8skit.K8sNormalizeName(roleName+"-"+short), nil,
 			g.providerSpec(map[string]any{
 				"policyArn": arn,
 				"roleRef":   map[string]any{"name": roleName},
