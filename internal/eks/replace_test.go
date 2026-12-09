@@ -166,14 +166,14 @@ func TestReplacementGeneratesCompleteResource(t *testing.T) {
 		t.Errorf("slug = %q", u.Slug)
 	}
 	for _, want := range []string{
-		"name: system-v2", "m6i.2xlarge", "clusterNameRef", "nodeRoleArnRef", "subnetIdSelector",
+		"name: demo-system-v2", "m6i.2xlarge", "clusterNameRef", "nodeRoleArnRef", "subnetIdSelector",
 	} {
 		if !strings.Contains(u.YAML, want) {
 			t.Errorf("replacement missing %q:\n%s", want, u.YAML)
 		}
 	}
 	// It must not carry the original's name anywhere.
-	if strings.Contains(u.YAML, "name: system\n") {
+	if strings.Contains(u.YAML, "name: system\n") || strings.Contains(u.YAML, "name: demo-system\n") {
 		t.Errorf("replacement reuses the original name:\n%s", u.YAML)
 	}
 }

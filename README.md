@@ -59,7 +59,8 @@ cub eks-cp preflight
 | `versions` | read | Fleet version matrix: control planes, node-group skew, addon versions |
 | `plan` | read | Grade pending changes: in-place / rolling / replacement |
 | `findings` | read | Severity-ranked findings across all analyzers |
-| `create cluster` | write | Generate the full envelope of Units for a new cluster |
+| `create cluster` | write | Generate the full envelope of Units for a new cluster, as a base |
+| `set-cluster` | write | Give a variant of a base its own cluster name and region |
 | `upgrade cluster` | write | Staged control-plane upgrade with EKS ordering enforced |
 | `upgrade nodegroup` | write | Roll a node group to a new version |
 | `scale nodegroup` | write | Set min / max / desired size |
@@ -278,12 +279,37 @@ is legal but rarely intended, and Auto Mode already provides `vpc-cni`,
 
 Nothing is published. Rolling out is a separate `cub release publish <space>`.
 
+### Clusters as variants of a base
+
+The Space `create cluster` writes is a base, labeled `Variant=base`, with no
+Target: it deploys nowhere. Each cluster is a variant of it, released to the
+Crossplane management cluster, and `set-cluster` gives the variant its own
+cluster:
+
+```bash
+cub variant create prod-use1 eks-apptique --target mgmt/target --prune \
+  --space-pattern 'template:eks-{{.Labels.Variant}}'
+cub-eks-cp set-cluster eks-prod-use1 --name prod-use1 --region us-east-1 \
+  --commit --change-desc "Cluster prod-use1"
+cub release publish eks-prod-use1
+```
+
+`set-cluster` renames every resource, and every reference, label, selector and
+`Name` tag that carries the base's cluster name, with ConfigHub's
+`set-name-prefix` function, and moves every resource and availability zone to
+`--region`. Its edits are guarded with `Override=Upstream`, so a change made in
+the base and promoted with `cub variant promote` keeps each cluster's name and
+region. It refuses a Space that has been released, since renaming a cluster
+that exists replaces it. After a promotion that adds Units to the variant, run
+it again to rename them. `create nodegroup` and `create addon` accept the base's
+cluster name, to add a resource to every cluster made from it. The design is in
+[Clusters as variants of a base](docs/bases-and-variants.md).
+
 ### Deploying to the new cluster
 
-The Space `create cluster` writes describes the cluster's AWS resources. Its
-Target is the Crossplane management cluster that applies them, not the new
-cluster. To deploy applications to the new cluster, attach it to ConfigHub once
-it is `ACTIVE`:
+The cluster's Space describes the cluster's AWS resources. Its Target is the
+Crossplane management cluster that applies them, not the new cluster. To deploy
+applications to the new cluster, attach it to ConfigHub once it is `ACTIVE`:
 
 ```bash
 cub cluster attach prod-use1 --provider eks --aws-region us-east-1 --grant-access

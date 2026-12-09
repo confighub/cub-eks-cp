@@ -602,7 +602,8 @@ func GenerateNodeGroup(cc ClusterContext, ng NodeGroupSpec) (GeneratedUnit, erro
 	if ng.AMIType != "" {
 		fp["amiType"] = ng.AMIType
 	}
-	return buildUnit("nodegroup-"+ng.Name, "eks", apiEKSv1beta2, "NodeGroup", ng.Name,
+	short := strings.TrimPrefix(ng.Name, cc.Name+"-")
+	return buildUnit("nodegroup-"+short, "eks", apiEKSv1beta2, "NodeGroup", ClusterResourceName(cc.Name, short),
 		map[string]string{"cluster": cc.Name}, cc.providerSpec(fp), cc.Name)
 }
 
@@ -629,8 +630,19 @@ func GenerateAddon(cc ClusterContext, a AddonSpec) (GeneratedUnit, error) {
 	if a.Version != "" {
 		fp["addonVersion"] = a.Version
 	}
-	return buildUnit("addon-"+a.Name, "eks", apiEKSv1beta1, "Addon", a.Name,
+	return buildUnit("addon-"+a.Name, "eks", apiEKSv1beta1, "Addon", ClusterResourceName(cc.Name, a.Name),
 		map[string]string{"cluster": cc.Name}, cc.providerSpec(fp), cc.Name)
+}
+
+// ClusterResourceName is the name of a resource of a cluster's: the cluster's name, then the
+// resource's own. The provider's resources are cluster-scoped, so every cluster one management
+// cluster manages shares one namespace of names, and a node group named "system" in two clusters
+// would be one resource. A name that already begins with the cluster's is left as it is.
+func ClusterResourceName(cluster, name string) string {
+	if strings.HasPrefix(name, cluster+"-") {
+		return name
+	}
+	return cluster + "-" + name
 }
 
 func (g *generator) awsTags() map[string]string {

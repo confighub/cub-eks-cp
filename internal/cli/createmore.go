@@ -40,17 +40,17 @@ type addResourceReport struct {
 	YAML     string   `json:"yaml,omitempty"`
 }
 
-// resolveCluster loads the fleet and returns the requested cluster along with
-// the context a single generated resource needs. The context is read from the
-// existing control plane, so a resource added later matches the one the cluster
-// was created with.
+// resolveCluster loads the fleet and returns the requested cluster, deployed or
+// a base, along with the context a single generated resource needs. The context
+// is read from the existing control plane, so a resource added later matches the
+// one the cluster was created with.
 func resolveCluster(ctx context.Context, client *cubapi.Client, name string) (*eks.ClusterSet, eks.ClusterContext, error) {
 	snap, err := snapshot.Load(ctx, client, "")
 	if err != nil {
 		return nil, eks.ClusterContext{}, err
 	}
-	cs, ok := snap.Clusters[name]
-	if !ok || cs.Control == nil {
+	cs, ok := snap.Cluster(name)
+	if !ok {
 		return nil, eks.ClusterContext{}, fmt.Errorf(
 			"cluster %q not found (or has no Cluster resource); run `%s snapshot` to list clusters",
 			name, InvocationName())

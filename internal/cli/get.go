@@ -49,7 +49,7 @@ resources' Crossplane conditions and status.atProvider.`,
 			if err != nil {
 				return err
 			}
-			cs, ok := snap.Clusters[args[0]]
+			cs, ok := snap.Cluster(args[0])
 			if !ok {
 				return fmt.Errorf("cluster %q not found; run `%s snapshot` to list the clusters in scope",
 					args[0], InvocationName())

@@ -167,6 +167,7 @@ Dry-run by default; pass --commit --change-desc "..." to write.`,
 			if proposed.Name == "" {
 				proposed.Name = eks.NextNodeGroupName(old.Name, taken)
 			}
+			proposed.Name = eks.ClusterResourceName(cs.Control.Name, proposed.Name)
 			if taken[proposed.Name] {
 				return fmt.Errorf("node group %q already exists in cluster %s; pick another --name",
 					proposed.Name, cs.Cluster)
