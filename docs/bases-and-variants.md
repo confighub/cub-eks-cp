@@ -27,9 +27,11 @@ availability zones are the base's.
 
 ## 2. The model
 
-- **The base** is the Space `create cluster` writes. It is labeled `Variant=base`, and has no
-  Target, so it deploys nowhere. Its cluster name is a placeholder for the variants' names; a
-  name such as the component's (`apptique`) reads well.
+- **The base** is the Space `create cluster` writes, the base of a Component, as an installed
+  package's Space is: Component `eks-<name>` and Space `<component>-base` unless `--component`
+  and `--space` name others. It is labeled `Variant=base`, and has no Target, so it deploys
+  nowhere. Its cluster name is a placeholder for the variants' names; a name such as the
+  application's (`apptique`) reads well.
 - **A cluster is a variant.** Its Space is released to the Crossplane management cluster, and
   its Space labels `Cluster` and `Region` say which cluster it is.
 - **What a variant changes**, and so guards with `Override=Upstream`:
@@ -48,11 +50,10 @@ the snapshot excludes canonical Units from the fleet, so one cluster is not coun
 
 ```bash
 cub-eks-cp create cluster apptique --region us-east-1 --commit --change-desc "apptique clusters"
-cub variant create prod-us-1 eks-apptique --target mgmt/target --prune \
-  --space-pattern 'template:eks-{{.Labels.Variant}}'
-cub-eks-cp set-cluster eks-prod-us-1 --name prod-us-1 --region us-east-1 \
+cub variant create prod-us-1 eks-apptique-base --target mgmt/target --prune
+cub-eks-cp set-cluster eks-apptique-prod-us-1 --name prod-us-1 --region us-east-1 \
   --commit --change-desc "Cluster prod-us-1"
-cub release publish eks-prod-us-1
+cub release publish eks-apptique-prod-us-1
 ```
 
 `set-cluster <space> --name <name> [--region <region>] [--auto-node-role-arn <arn>]` reads the
@@ -86,8 +87,10 @@ The function is general: a variant of anything named after its base wants it, no
 
 ### 4.1 `create cluster` writes a base
 
-Built: the Space is labeled `Variant=base`, and the command prints the variant steps rather than
-`cub release publish`.
+Built: the Space is the base of a Component, which is created when it does not exist, and is
+labeled `Variant=base`; the command prints the variant steps rather than `cub release publish`.
+With the Component, `cub variant create` names each variant's Space `<component>-<variant>`
+without a `--space-pattern`.
 
 Proposed: split the flags by where the value belongs. Shape (`--version`, `--auto-mode`,
 `--node-pools`, `--nat`, `--vpc-cidr`, addons, node groups) stays on `create cluster`. Identity

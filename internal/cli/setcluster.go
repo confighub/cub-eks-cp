@@ -62,13 +62,14 @@ func newSetClusterCmd() *cobra.Command {
 		Short: "Give a cluster Space the name and region of the cluster it is to create",
 		Long: fmt.Sprintf(`Give a cluster Space the name and region of the cluster it is to create.
 
-The Space 'create cluster' writes is a base: deploy a cluster from it as a variant,
-one per cluster, and give each variant its own cluster with this command:
+The Space 'create cluster' writes is the base of a Component: deploy a cluster from
+it as a variant, one per cluster, and give each variant its own cluster with this
+command:
 
-  cub variant create prod-us-1 eks-apptique --target mgmt/target --prune \
-    --space-pattern 'template:eks-{{.Labels.Variant}}'
-  %s set-cluster eks-prod-us-1 --name prod-us-1 --region us-east-1 --commit --change-desc "…"
-  cub release publish eks-prod-us-1
+  cub variant create prod-us-1 eks-apptique-base --target mgmt/target --prune
+  %s set-cluster eks-apptique-prod-us-1 --name prod-us-1 --region us-east-1 \
+    --commit --change-desc "…"
+  cub release publish eks-apptique-prod-us-1
 
 The base's resources are named after its cluster, and refer to each other by those
 names. This renames every resource, and every reference, label, selector and Name

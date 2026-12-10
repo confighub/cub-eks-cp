@@ -33,6 +33,7 @@ type createdUnit struct {
 type createPlan struct {
 	Command      string        `json:"command"`
 	Cluster      string        `json:"cluster"`
+	Component    string        `json:"component"`
 	Space        string        `json:"space"`
 	Region       string        `json:"region"`
 	Version      string        `json:"version"`
@@ -58,6 +59,7 @@ func newCreateClusterCmd() *cobra.Command {
 	var (
 		output      string
 		commit      cliutil.CommitFlags
+		component   string
 		space       string
 		region      string
 		version     string
@@ -91,6 +93,12 @@ across the chosen availability zones, gateways and route tables, the EKS control
 plane, and (in classic mode) node groups and addons — and writes them into a
 ConfigHub Space as one Unit per resource.
 
+The Space is the base of a Component, as an installed package's is: each cluster
+is a Variant of it, made with 'cub variant create' and named with 'set-cluster'.
+The Component is eks-<name> unless --component names another, and is created
+when it does not exist; the Space is <component>-base unless --space names
+another.
+
 This is the eksctl 'create cluster' analog, with three differences that matter:
 
   - The output is the source of record, not a one-shot run. There is no
@@ -120,8 +128,11 @@ Dry-run by default; pass --commit --change-desc "..." to write.`,
 			if len(zones) == 0 {
 				zones = eks.DefaultZones(region, zoneCount)
 			}
+			if component == "" {
+				component = "eks-" + name
+			}
 			if space == "" {
-				space = "eks-" + name
+				space = component + "-base"
 			}
 
 			spec := eks.ClusterSpec{
@@ -156,7 +167,7 @@ Dry-run by default; pass --commit --change-desc "..." to write.`,
 			}
 
 			plan := createPlan{
-				Command: "create cluster", Cluster: name, Space: space,
+				Command: "create cluster", Cluster: name, Component: component, Space: space,
 				Region: region, Version: version, AutoMode: autoMode,
 				Zones: zones, NAT: nat, DryRun: dryRun,
 			}
@@ -179,17 +190,27 @@ Dry-run by default; pass --commit --change-desc "..." to write.`,
 			if err != nil {
 				return err
 			}
+			labels := map[string]string{
+				"Cluster":  name,
+				"Region":   region,
+				"Variant":  "base",
+				"Provider": "aws",
+				"app":      unitManagedByLabel,
+			}
+			// A label's value cannot be empty.
+			if environment != "" {
+				labels["Environment"] = environment
+			}
+			comp, err := cub.EnsureComponent(cmd.Context(), client, component, fmt.Sprintf("EKS clusters made from %s", name))
+			if err != nil {
+				return err
+			}
 			// The Space is a base: each cluster is a variant of it, named by set-cluster.
+			componentID := comp.ComponentID
 			sp, err := cubapi.EnsureSpace(cmd.Context(), client, goclientnew.Space{
-				Slug: space,
-				Labels: map[string]string{
-					"Cluster":     name,
-					"Region":      region,
-					"Variant":     "base",
-					"Provider":    "aws",
-					"Environment": environment,
-					"app":         unitManagedByLabel,
-				},
+				Slug:        space,
+				ComponentID: &componentID,
+				Labels:      labels,
 			})
 			if err != nil {
 				return fmt.Errorf("create space %s: %w", space, err)
@@ -223,7 +244,8 @@ Dry-run by default; pass --commit --change-desc "..." to write.`,
 	addOutputFlag(cmd, &output)
 	commit.Bind(cmd)
 	f := cmd.Flags()
-	f.StringVar(&space, "space", "", "Space to create (default \"eks-<name>\")")
+	f.StringVar(&component, "component", "", "Component the Space is the base of, created if it does not exist (default \"eks-<name>\")")
+	f.StringVar(&space, "space", "", "Space to create (default \"<component>-base\")")
 	f.StringVar(&region, "region", "", "AWS region (required)")
 	f.StringVar(&version, "version", "1.34", "Kubernetes version")
 	f.StringVar(&environment, "environment", "", "Environment label for the Space and AWS tags")
@@ -263,8 +285,8 @@ func printCreatePlan(cmd *cobra.Command, plan createPlan, units []eks.GeneratedU
 	if !plan.AutoMode {
 		mode = "classic (managed node groups)"
 	}
-	fprintln(out, fmt.Sprintf("Dry run — would create Space %s and %d Units for EKS cluster %q",
-		plan.Space, len(plan.Units), plan.Cluster))
+	fprintln(out, fmt.Sprintf("Dry run — would create Space %s, the base of Component %s, and %d Units for EKS cluster %q",
+		plan.Space, plan.Component, len(plan.Units), plan.Cluster))
 	fprintln(out, fmt.Sprintf("  region %s | k8s %s | %s | zones %s | nat %s",
 		plan.Region, plan.Version, mode, strings.Join(plan.Zones, ","), plan.NAT))
 	fprintln(out, "")
@@ -306,12 +328,11 @@ func printCreateResult(cmd *cobra.Command, plan createPlan) {
 			len(plan.Placeholders), eks.Placeholder, strings.Join(plan.Placeholders, ", ")))
 	}
 	fprintln(out, fmt.Sprintf("Inspect with: %s get %s", InvocationName(), plan.Cluster))
-	fprintln(out, fmt.Sprintf("%s is a base. Deploy a cluster from it as a variant, released to the", plan.Space))
-	fprintln(out, "Crossplane management cluster's Target, and give the variant its cluster:")
-	fprintln(out, fmt.Sprintf("  cub variant create <cluster> %s --target <management-cluster>/target --prune \\", plan.Space))
-	fprintln(out, "    --space-pattern 'template:eks-{{.Labels.Variant}}'")
-	fprintln(out, fmt.Sprintf("  %s set-cluster eks-<cluster> --name <cluster> --region <region> --commit --change-desc \"…\"", InvocationName()))
-	fprintln(out, "  cub release publish eks-<cluster>")
+	fprintln(out, fmt.Sprintf("%s is the base of Component %s. Deploy a cluster from it as a variant,", plan.Space, plan.Component))
+	fprintln(out, "released to the Crossplane management cluster's Target, and give the variant its cluster:")
+	fprintln(out, fmt.Sprintf("  cub variant create <cluster> %s --target <management-cluster>/target --prune", plan.Space))
+	fprintln(out, fmt.Sprintf("  %s set-cluster %s-<cluster> --name <cluster> --region <region> --commit --change-desc \"…\"", InvocationName(), plan.Component))
+	fprintln(out, fmt.Sprintf("  cub release publish %s-<cluster>", plan.Component))
 	fprintln(out, "Once the cluster is ACTIVE, make it a Target for application Spaces with:")
 	fprintln(out, "  cub cluster attach <cluster> --provider eks --aws-region <region> --grant-access")
 }
