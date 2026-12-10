@@ -123,8 +123,9 @@ fixes → fleet edits → guardrails. Four things differ.
 
 ### 4.1 A cluster is a Space
 
-Each cluster gets its own Space, `eks-<name>-<region>`, labeled `Cluster`, `Region`, `Environment`
-and `Provider=aws`. Read commands identify a cluster by the Space's `Cluster` label, so `--cluster` is a server-side
+Each cluster gets its own Space, labeled `Cluster`, `Region`, `Environment` and `Provider=aws`: a
+variant of the base `create cluster` writes, in the base's Component
+([Clusters as variants of a base](bases-and-variants.md)). Read commands identify a cluster by the Space's `Cluster` label, so `--cluster` is a server-side
 filter on `Space.Labels.Cluster`; Units in a Space without the label are reported under `None`. That differs from
 cub-manage, where a cluster is a Target: here the Units *describe* a cluster rather than deploy to
 one.

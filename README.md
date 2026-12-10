@@ -99,8 +99,8 @@ its Units *describe* a cluster rather than deploy to one.
 
 ## Model
 
-A cluster is a **Space** (`eks-<name>-<region>`), labelled `Cluster`, `Region`,
-`Environment`, `Provider=aws`. Inside it, **one managed resource per Unit** — so
+A cluster is a **Space**, labelled `Cluster`, `Region`, `Environment`,
+`Provider=aws`: a variant of the base `create cluster` writes, in a Component. Inside it, **one managed resource per Unit** — so
 a nodegroup scale never shares a revision, a diff, or a ValidationError with the
 control plane.
 
@@ -240,7 +240,7 @@ severities fail; `--warn` decides whether a failure warns or blocks.
 # Dry run: see the 34 Units that would be generated.
 cub-eks-cp create cluster prod-use1 --region us-east-1 --version 1.34 --environment prod -o table
 
-# Write them into Space eks-prod-use1.
+# Write them into Space eks-prod-use1-base, the base of Component eks-prod-use1.
 cub-eks-cp create cluster prod-use1 --region us-east-1 --version 1.34 --environment prod \
   --commit --change-desc "Create prod-use1 EKS cluster"
 
@@ -281,17 +281,20 @@ Nothing is published. Rolling out is a separate `cub release publish <space>`.
 
 ### Clusters as variants of a base
 
-The Space `create cluster` writes is a base, labeled `Variant=base`, with no
-Target: it deploys nowhere. Each cluster is a variant of it, released to the
-Crossplane management cluster, and `set-cluster` gives the variant its own
-cluster:
+The Space `create cluster` writes is the base of a Component, as an installed
+package's is: Component `eks-<name>` (or `--component`), Space
+`<component>-base` (or `--space`), labeled `Variant=base`, with no Target, so it
+deploys nowhere. Each cluster is a variant of it, released to the Crossplane
+management cluster, and `set-cluster` gives the variant its own cluster.
+`cub variant create` names the variant's Space `<component>-<variant>`:
 
 ```bash
-cub variant create prod-use1 eks-apptique --target mgmt/target --prune \
-  --space-pattern 'template:eks-{{.Labels.Variant}}'
-cub-eks-cp set-cluster eks-prod-use1 --name prod-use1 --region us-east-1 \
+cub-eks-cp create cluster apptique --region us-east-1 \
+  --commit --change-desc "Base for the apptique clusters"
+cub variant create prod-use1 eks-apptique-base --target mgmt/target --prune
+cub-eks-cp set-cluster eks-apptique-prod-use1 --name prod-use1 --region us-east-1 \
   --commit --change-desc "Cluster prod-use1"
-cub release publish eks-prod-use1
+cub release publish eks-apptique-prod-use1
 ```
 
 `set-cluster` renames every resource, and every reference, label, selector and

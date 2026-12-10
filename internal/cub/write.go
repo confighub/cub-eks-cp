@@ -75,3 +75,17 @@ func PutUnitData(ctx context.Context, c *cubapi.Client, spaceID, unitID goclient
 	}
 	return res.JSON200.Unit, nil
 }
+
+// EnsureComponent returns the Component slug names, creating it, with displayName, when it does
+// not exist. A Space that names it with its ComponentID is one of its Variants.
+func EnsureComponent(ctx context.Context, c *cubapi.Client, slug, displayName string) (*goclientnew.Component, error) {
+	if existing, err := cubapi.ResolveComponent(ctx, c, cubapi.NewRef("", slug), cubapi.ResolveOpts{Select: "ComponentID,Slug"}); err == nil && existing.Component != nil {
+		return existing.Component, nil
+	}
+	res, err := c.API.CreateComponentWithResponse(ctx, &goclientnew.CreateComponentParams{},
+		goclientnew.Component{Slug: slug, DisplayName: displayName})
+	if cubapi.IsAPIError(err, res) {
+		return nil, fmt.Errorf("create component %s: %w", slug, cubapi.InterpretErrorGeneric(err, res))
+	}
+	return res.JSON200, nil
+}
